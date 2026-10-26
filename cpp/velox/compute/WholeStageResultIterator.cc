@@ -247,7 +247,8 @@ WholeStageResultIterator::WholeStageResultIterator(
             rowIndexFilterType,
             metadataColumn,
             properties[idx],
-            scanInfo->columnMappingMode);
+            scanInfo->columnMappingMode,
+            scanInfo->ignoreMissingFiles);
       } else {
         auto connectorId = connectorIds_.hive;
 #ifdef GLUTEN_ENABLE_GPU
@@ -273,7 +274,8 @@ WholeStageResultIterator::WholeStageResultIterator(
             properties[idx],
             std::nullopt,
             std::nullopt,
-            scanInfo->columnMappingMode);
+            scanInfo->columnMappingMode,
+            scanInfo->ignoreMissingFiles);
       }
       connectorSplits.emplace_back(split);
     }

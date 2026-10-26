@@ -547,10 +547,45 @@ class VeloxScanSuite extends VeloxWholeStageTransformerSuite {
                   } else {
                     intercept[Exception](df.collect())
                   }
-                  // The native scan only reads the session conf, so it must fall back when
-                  // the read option is set to a different value.
-                  assert(isOffloaded(df) == options.isEmpty)
+                  // The native scan takes the read option, so it doesn't fall back.
+                  assert(isOffloaded(df))
                 }
+            }
+        }
+    }
+  }
+
+  test("ignoreMissingFiles table option overrides the session conf") {
+    // (spark.sql.files.ignoreMissingFiles, table option, expected to ignore the missing file)
+    Seq(("false", "true", true), ("true", "false", false)).foreach {
+      case (conf, tableOption, ignored) =>
+        withTempDir {
+          dir =>
+            withTable("ignore_missing_files_tbl") {
+              val location = new Path(dir.getCanonicalPath, "tbl")
+              val fs = FileSystem.get(spark.sessionState.newHadoopConf())
+              spark.range(1).toDF("a").write.parquet(location.toString)
+              val firstFiles = fs
+                .listStatus(location)
+                .filter(f => f.isFile && !f.getPath.getName.startsWith("_"))
+              spark.range(1, 2).toDF("a").write.mode("append").parquet(location.toString)
+              sql(
+                "CREATE TABLE ignore_missing_files_tbl (a BIGINT) USING parquet " +
+                  s"OPTIONS (ignoreMissingFiles '$tableOption') LOCATION '${location.toUri}'")
+              withSQLConf(SQLConf.IGNORE_MISSING_FILES.key -> conf) {
+                val df = spark.table("ignore_missing_files_tbl")
+                // Plans the query, which lists the files, before the first file is deleted.
+                assert(
+                  df.queryExecution.executedPlan.collect {
+                    case s: BasicScanExecTransformer => s
+                  }.nonEmpty)
+                firstFiles.foreach(f => fs.delete(f.getPath, false))
+                if (ignored) {
+                  assert(df.collect().toSeq == Seq(Row(1)))
+                } else {
+                  intercept[Exception](df.collect())
+                }
+              }
             }
         }
     }
