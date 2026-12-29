@@ -220,14 +220,15 @@ class GlutenFileBasedDataSourceSuite extends FileBasedDataSourceSuite with Glute
           }
         }
 
-        // Test set ignoreMissingFiles via SQL Conf
-        // Rewrite this test as error msg is different from velox and data Source reader options
-        // is not supported.
+        // Rewrite this test as the error message from Velox is different.
         for {
           (ignore, options, sqlConf) <- Seq(
             // Set via SQL Conf: leave options empty
             ("true", Map.empty[String, String], "true"),
-            ("false", Map.empty[String, String], "false")
+            ("false", Map.empty[String, String], "false"),
+            // Set via reader options: explicitly set SQL Conf to opposite
+            ("true", Map("ignoreMissingFiles" -> "true"), "false"),
+            ("false", Map("ignoreMissingFiles" -> "false"), "true")
           )
           sources <- Seq("", format)
         } {

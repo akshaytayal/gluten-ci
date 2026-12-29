@@ -32,6 +32,7 @@ import java.util.Map;
 
 public class LocalFilesNode implements SplitInfo {
   public static final String COLUMN_MAPPING_MODE_METADATA_KEY = "__gluten.column_mapping_mode";
+  public static final String IGNORE_MISSING_FILES_METADATA_KEY = "__gluten.ignore_missing_files";
 
   private final Integer index;
   private final List<String> paths = new ArrayList<>();
@@ -80,6 +81,7 @@ public class LocalFilesNode implements SplitInfo {
   private StructType fileSchema;
   private Map<String, String> fileReadProperties;
   private ColumnMappingMode columnMappingMode;
+  private Boolean ignoreMissingFiles;
 
   LocalFilesNode(
       Integer index,
@@ -136,6 +138,7 @@ public class LocalFilesNode implements SplitInfo {
     this.iterAsInput = other.iterAsInput;
     this.fileSchema = other.fileSchema;
     this.columnMappingMode = other.columnMappingMode;
+    this.ignoreMissingFiles = other.ignoreMissingFiles;
     this.otherMetadataColumns.addAll(otherMetadataColumns);
   }
 
@@ -158,6 +161,10 @@ public class LocalFilesNode implements SplitInfo {
 
   public void setColumnMappingMode(ColumnMappingMode columnMappingMode) {
     this.columnMappingMode = columnMappingMode;
+  }
+
+  public void setIgnoreMissingFiles(Boolean ignoreMissingFiles) {
+    this.ignoreMissingFiles = ignoreMissingFiles;
   }
 
   private NamedStruct buildNamedStruct() {
@@ -274,6 +281,14 @@ public class LocalFilesNode implements SplitInfo {
         builder
             .setKey(COLUMN_MAPPING_MODE_METADATA_KEY)
             .setValue(SubstraitUtil.convertJavaObjectToAny(columnMappingMode.nativeName()));
+        fileBuilder.addOtherConstMetadataColumns(builder.build());
+      }
+      if (ignoreMissingFiles != null) {
+        ReadRel.LocalFiles.FileOrFiles.otherConstantMetadataColumnValues.Builder builder =
+            ReadRel.LocalFiles.FileOrFiles.otherConstantMetadataColumnValues.newBuilder();
+        builder
+            .setKey(IGNORE_MISSING_FILES_METADATA_KEY)
+            .setValue(SubstraitUtil.convertJavaObjectToAny(ignoreMissingFiles));
         fileBuilder.addOtherConstMetadataColumns(builder.build());
       }
 
