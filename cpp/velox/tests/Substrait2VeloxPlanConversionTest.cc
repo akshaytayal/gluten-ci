@@ -97,11 +97,15 @@ class Substrait2VeloxPlanConversionTest : public exec::test::HiveConnectorTestBa
       if (splitInfo->columnMappingMode.has_value()) {
         splitBuilder.columnMappingMode(*splitInfo->columnMappingMode);
       }
+      if (splitInfo->ignoreMissingFiles.has_value()) {
+        splitBuilder.ignoreMissingFiles(*splitInfo->ignoreMissingFiles);
+      }
       for (const auto& [name, value] : splitInfo->metadataColumns.at(i)) {
         splitBuilder.infoColumn(name, value);
       }
       auto split = splitBuilder.build();
       EXPECT_EQ(split->columnMappingMode, splitInfo->columnMappingMode);
+      EXPECT_EQ(split->ignoreMissingFiles, splitInfo->ignoreMissingFiles);
       splits.emplace_back(split);
     }
     return splits;
@@ -557,6 +561,33 @@ TEST_F(Substrait2VeloxPlanConversionTest, parquetMetadataWithExplicitPositionalS
       makeFlatVector<bool>({true, false}),
   });
   exec::test::AssertQueryBuilder(scan).splits(makeSplits(scan)).assertResults(expected);
+}
+
+TEST_F(Substrait2VeloxPlanConversionTest, ignoreMissingFilesMetadata) {
+  auto setIgnoreMissingFiles = [](::substrait::ReadRel_LocalFiles& files, const std::vector<std::string>& values) {
+    for (int i = 0; i < files.items_size(); ++i) {
+      google::protobuf::StringValue value;
+      value.set_value(values[i]);
+      auto* metadata = files.mutable_items(i)->add_other_const_metadata_columns();
+      metadata->set_key("__gluten.ignore_missing_files");
+      metadata->mutable_value()->PackFrom(value);
+    }
+  };
+  writeParquet("/first.parquet", makeRowVector({"a"}, {makeFlatVector<int64_t>({10, 20})}));
+  auto files = makeParquetFiles({"/first.parquet", "/missing.parquet"});
+  setIgnoreMissingFiles(files, {"true", "true"});
+  auto scan = convertRead(makeRead(ROW({"a"}, {BIGINT()})), files);
+  EXPECT_EQ(planConverter_->splitInfos().at(scan->id())->ignoreMissingFiles, true);
+  // The split setting skips the missing file although the session property is false.
+  exec::test::AssertQueryBuilder(scan)
+      .splits(makeSplits(scan))
+      .assertResults(makeRowVector({makeFlatVector<int64_t>({10, 20})}));
+
+  files = makeParquetFiles({"/first.parquet", "/missing.parquet"});
+  setIgnoreMissingFiles(files, {"true", "false"});
+  VELOX_ASSERT_THROW(
+      convertRead(makeRead(ROW({"a"}, {BIGINT()})), files),
+      "A single SplitInfo cannot mix ignore missing files values");
 }
 
 TEST_F(Substrait2VeloxPlanConversionTest, expandSelectionMustBeTopLevelField) {

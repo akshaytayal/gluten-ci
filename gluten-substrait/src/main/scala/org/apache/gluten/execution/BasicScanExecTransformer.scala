@@ -23,7 +23,7 @@ import org.apache.gluten.extension.columnar.PushDownInputFileExpression
 import org.apache.gluten.substrait.`type`.ColumnTypeNode
 import org.apache.gluten.substrait.SubstraitContext
 import org.apache.gluten.substrait.extensions.ExtensionBuilder
-import org.apache.gluten.substrait.rel.{ReadRelNode, RelBuilder, RelNode, SplitInfo}
+import org.apache.gluten.substrait.rel.{LocalFilesNode, ReadRelNode, RelBuilder, RelNode, SplitInfo}
 import org.apache.gluten.substrait.rel.LocalFilesNode.ReadFileFormat
 
 import org.apache.spark.Partition
@@ -131,6 +131,13 @@ trait BasicScanExecTransformer extends LeafTransformSupport with BaseDataSource 
    */
   protected def ignoreCorruptFiles: Boolean = false
 
+  /**
+   * Whether this scan ignores missing files, resolved like Spark's `FileSourceOptions`: the
+   * `ignoreMissingFiles` read option, falling back to `spark.sql.files.ignoreMissingFiles`.
+   */
+  protected def ignoreMissingFiles: Boolean =
+    new FileSourceOptions(getReadOptions).ignoreMissingFiles
+
   def getInputStats: Option[InputStats] = Option.empty
 
   protected def validateExistenceDefaults(readSchema: StructType): ValidationResult = {
@@ -182,7 +189,7 @@ trait BasicScanExecTransformer extends LeafTransformSupport with BaseDataSource 
 
     val metadataColumnNames = (metadataFromSpark ++ neededInputFileRelatedMetadataKeys).distinct
 
-    BackendsApiManager.getIteratorApiInstance
+    val splitInfo = BackendsApiManager.getIteratorApiInstance
       .genSplitInfo(
         partition.index,
         part,
@@ -191,6 +198,13 @@ trait BasicScanExecTransformer extends LeafTransformSupport with BaseDataSource 
         readFileFormat,
         metadataColumnNames,
         getProperties)
+    splitInfo match {
+      case localFiles: LocalFilesNode
+          if BackendsApiManager.getSettings.supportPerScanIgnoreMissingFiles() =>
+        localFiles.setIgnoreMissingFiles(ignoreMissingFiles)
+      case _ =>
+    }
+    splitInfo
   }
 
   override protected def doValidateInternal(): ValidationResult = {
@@ -205,11 +219,13 @@ trait BasicScanExecTransformer extends LeafTransformSupport with BaseDataSource 
           "resolution: native scan cannot produce both simultaneously")
     }
 
-    // The native scan only gets spark.sql.files.ignoreMissingFiles from the session conf.
     // Spark also accepts ignoreMissingFiles as a read option, and the option wins over the conf.
-    // When the two differ, the native scan would use the wrong value, so fall back.
-    val ignoreMissingFiles = new FileSourceOptions(getReadOptions).ignoreMissingFiles
-    if (ignoreMissingFiles != SQLConf.get.ignoreMissingFiles) {
+    // A backend that can't take the value per scan only gets the session conf, so when the two
+    // differ, fall back.
+    if (
+      !BackendsApiManager.getSettings.supportPerScanIgnoreMissingFiles() &&
+      ignoreMissingFiles != SQLConf.get.ignoreMissingFiles
+    ) {
       return ValidationResult.failed(
         s"The ignoreMissingFiles read option ($ignoreMissingFiles) is different from " +
           s"${SQLConf.IGNORE_MISSING_FILES.key} (${SQLConf.get.ignoreMissingFiles}).")
