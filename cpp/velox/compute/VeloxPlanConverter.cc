@@ -60,6 +60,9 @@ namespace {
 // Keep this key in sync with the JVM-side constant
 // LocalFilesNode.COLUMN_MAPPING_MODE_METADATA_KEY.
 constexpr std::string_view kColumnMappingModeMetadataKey = "__gluten.column_mapping_mode";
+// Keep this key in sync with the JVM-side constant
+// LocalFilesNode.IGNORE_MISSING_FILES_METADATA_KEY.
+constexpr std::string_view kIgnoreMissingFilesMetadataKey = "__gluten.ignore_missing_files";
 
 std::optional<std::string> unpackMetadataValue(const google::protobuf::Any& value) {
   google::protobuf::BytesValue bytesValue;
@@ -104,6 +107,20 @@ std::optional<velox::dwio::common::ColumnMappingMode> parseColumnMappingMode(con
     return std::nullopt;
   }
   return velox::dwio::common::ColumnMappingModeName::tryToColumnMappingMode(*unpacked);
+}
+
+std::optional<bool> parseIgnoreMissingFiles(const google::protobuf::Any& value) {
+  auto unpacked = unpackMetadataValue(value);
+  if (!unpacked.has_value()) {
+    return std::nullopt;
+  }
+  if (*unpacked == "true") {
+    return true;
+  }
+  if (*unpacked == "false") {
+    return false;
+  }
+  return std::nullopt;
 }
 
 delta::DeltaRowIndexFilterType parseDeltaRowIndexFilterType(int filterType) {
@@ -190,6 +207,21 @@ std::shared_ptr<SplitInfo> VeloxPlanConverter::parseScanSplitInfo(
           VELOX_CHECK_EQ(*splitInfo->columnMappingMode, *mode, "A single SplitInfo cannot mix column mapping modes");
         }
         splitInfo->columnMappingMode = *mode;
+        continue;
+      }
+      if (otherMetadataColumn.key() == kIgnoreMissingFilesMetadataKey) {
+        auto ignoreMissingFiles = parseIgnoreMissingFiles(otherMetadataColumn.value());
+        VELOX_CHECK(
+            ignoreMissingFiles.has_value(),
+            "Invalid ignore missing files metadata for key {}",
+            kIgnoreMissingFilesMetadataKey);
+        if (splitInfo->ignoreMissingFiles.has_value()) {
+          VELOX_CHECK_EQ(
+              *splitInfo->ignoreMissingFiles,
+              *ignoreMissingFiles,
+              "A single SplitInfo cannot mix ignore missing files values");
+        }
+        splitInfo->ignoreMissingFiles = *ignoreMissingFiles;
         continue;
       }
       if (auto unpackedValue = unpackMetadataValue(otherMetadataColumn.value())) {

@@ -63,6 +63,12 @@ trait BackendSettingsApi {
   def supportNativeRowIndexColumn(): Boolean = true
 
   /**
+   * Whether the native scan takes `ignoreMissingFiles` per scan. If not, it only gets
+   * `spark.sql.files.ignoreMissingFiles`, and a scan whose read option differs falls back.
+   */
+  def supportPerScanIgnoreMissingFiles(): Boolean = false
+
+  /**
    * Whether the backend evaluates Delta's `IncrementMetric` natively through
    * [[org.apache.gluten.expression.IncrementMetricCall]] and reports the processed-row count of
    * each counter function in its operator metrics.
