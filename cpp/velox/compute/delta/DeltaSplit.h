@@ -102,7 +102,8 @@ struct HiveDeltaSplit : public connector::hive::HiveConnectorSplit {
       DeltaRowIndexFilterType filterType = DeltaRowIndexFilterType::kKeepAll,
       const std::unordered_map<std::string, std::string>& infoColumns = {},
       std::optional<FileProperties> fileProperties = std::nullopt,
-      std::optional<dwio::common::ColumnMappingMode> columnMappingMode = std::nullopt);
+      std::optional<dwio::common::ColumnMappingMode> columnMappingMode = std::nullopt,
+      std::optional<bool> ignoreMissingFiles = std::nullopt);
 };
 
 } // namespace gluten::delta

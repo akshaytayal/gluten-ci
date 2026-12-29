@@ -36,7 +36,8 @@ HiveDeltaSplit::HiveDeltaSplit(
     DeltaRowIndexFilterType filterType,
     const std::unordered_map<std::string, std::string>& infoColumns,
     std::optional<FileProperties> fileProperties,
-    std::optional<dwio::common::ColumnMappingMode> columnMappingMode)
+    std::optional<dwio::common::ColumnMappingMode> columnMappingMode,
+    std::optional<bool> ignoreMissingFiles)
     : HiveConnectorSplit(
           connectorId,
           filePath,
@@ -54,7 +55,8 @@ HiveDeltaSplit::HiveDeltaSplit(
           fileProperties,
           std::nullopt,
           std::nullopt,
-          columnMappingMode),
+          columnMappingMode,
+          ignoreMissingFiles),
       deletionVector(std::move(deletionVector)),
       statistics(std::move(statistics)),
       filterType(filterType) {}

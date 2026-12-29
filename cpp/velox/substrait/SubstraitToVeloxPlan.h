@@ -74,6 +74,10 @@ struct SplitInfo {
   /// for different scans or partitions in the same Velox QueryCtx.
   std::optional<dwio::common::ColumnMappingMode> columnMappingMode;
 
+  /// Optional scan-level override of the ignore_missing_files session property.
+  /// Gluten may set this differently for different scans in the same Velox QueryCtx.
+  std::optional<bool> ignoreMissingFiles;
+
   /// Make SplitInfo polymorphic
   virtual ~SplitInfo() = default;
 
